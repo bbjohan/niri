@@ -159,8 +159,10 @@ dinit = []
 workspace = true
 
 [profile.release]
-debug = "line-tables-only"
-overflow-checks = true
+opt-level = 3
+debug = false
+strip = "symbols"
+overflow-checks = false
 lto = "thin"
 
 [profile.release.package.niri-config]

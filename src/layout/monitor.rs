@@ -1375,8 +1375,14 @@ impl<W: LayoutElement> Monitor<W> {
     }
 
     fn workspace_gap(&self, zoom: f64) -> f64 {
+        let overview_zoom = self.options.overview.zoom.clamp(0.0001, 0.75);
+        let t = ((1. - zoom) / (1. - overview_zoom)).clamp(0., 1.);
+        if t == 0. {
+            return 0.;
+        }
+
         let scale = self.scale.fractional_scale();
-        let gap = self.view_size.h * 0.1 * zoom;
+        let gap = self.view_size.h * 0.1 * zoom * t;
         round_logical_in_physical_max1(scale, gap)
     }
 

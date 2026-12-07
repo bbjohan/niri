@@ -960,6 +960,22 @@ impl<W: LayoutElement> Workspace<W> {
         }
     }
 
+    pub fn focus_left_or_scroll(&mut self, allow_empty_space: bool) {
+        if self.floating_is_active.get() {
+            self.floating.focus_left();
+        } else {
+            self.scrolling.focus_left_free(allow_empty_space);
+        }
+    }
+
+    pub fn focus_right_or_scroll(&mut self, allow_empty_space: bool) {
+        if self.floating_is_active.get() {
+            self.floating.focus_right();
+        } else {
+            self.scrolling.focus_right_free(allow_empty_space);
+        }
+    }
+
     pub fn focus_column_first(&mut self) {
         if self.floating_is_active.get() {
             self.floating.focus_leftmost();
@@ -1715,13 +1731,16 @@ impl<W: LayoutElement> Workspace<W> {
         self.shadow.render(renderer, Point::from((0., 0.)), push);
     }
 
-    pub fn render_background(&self) -> SolidColorRenderElement {
-        SolidColorRenderElement::from_buffer(
+    pub fn render_background(&self) -> Option<SolidColorRenderElement> {
+        if self.background_buffer.color().components()[3] == 0. {
+            return None;
+        }
+        Some(SolidColorRenderElement::from_buffer(
             &self.background_buffer,
             Point::new(0., 0.),
             1.,
             Kind::Unspecified,
-        )
+        ))
     }
 
     pub fn fullscreen_window_above_top_layer(&self) -> Option<&W> {
@@ -1931,8 +1950,13 @@ impl<W: LayoutElement> Workspace<W> {
             .view_offset_gesture_update(delta_x, timestamp, is_touchpad)
     }
 
-    pub fn view_offset_gesture_end(&mut self, is_touchpad: Option<bool>) -> bool {
-        self.scrolling.view_offset_gesture_end(is_touchpad)
+    pub fn view_offset_gesture_end(
+        &mut self,
+        is_touchpad: Option<bool>,
+        allow_empty_space: bool,
+    ) -> bool {
+        self.scrolling
+            .view_offset_gesture_end(is_touchpad, allow_empty_space)
     }
 
     pub fn dnd_scroll_gesture_begin(&mut self) {

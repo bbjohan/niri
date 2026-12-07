@@ -1446,13 +1446,14 @@ impl State {
                 self.niri.queue_redraw_all();
             }
             Action::FocusColumnLeftUnderMouse => {
+                let allow_empty_space = !self.niri.layout.is_overview_open();
                 if let Some((output, ws)) = self.niri.workspace_under_cursor(true) {
                     let ws_id = ws.id();
                     let ws = {
                         let mut workspaces = self.niri.layout.workspaces_mut();
                         workspaces.find(|ws| ws.id() == ws_id).unwrap()
                     };
-                    ws.focus_left();
+                    ws.focus_left_or_scroll(allow_empty_space);
                     self.maybe_warp_cursor_to_focus();
                     self.niri.layer_shell_on_demand_focus = None;
                     self.niri.queue_redraw(&output);
@@ -1466,13 +1467,14 @@ impl State {
                 self.niri.queue_redraw_all();
             }
             Action::FocusColumnRightUnderMouse => {
+                let allow_empty_space = !self.niri.layout.is_overview_open();
                 if let Some((output, ws)) = self.niri.workspace_under_cursor(true) {
                     let ws_id = ws.id();
                     let ws = {
                         let mut workspaces = self.niri.layout.workspaces_mut();
                         workspaces.find(|ws| ws.id() == ws_id).unwrap()
                     };
-                    ws.focus_right();
+                    ws.focus_right_or_scroll(allow_empty_space);
                     self.maybe_warp_cursor_to_focus();
                     self.niri.layer_shell_on_demand_focus = None;
                     self.niri.queue_redraw(&output);

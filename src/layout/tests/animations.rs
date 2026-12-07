@@ -1156,7 +1156,7 @@ fn move_window_to_new_workspace_below_follows_view() {
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws0 at x:-540 y:   0
     2 on ws0 at x: 100 y:   0
-    3 on ws1 at x:   0 y: 792
+    3 on ws1 at x:   0 y: 720
     ");
 
     Op::MoveWindowToNewWorkspace {
@@ -1169,21 +1169,21 @@ fn move_window_to_new_workspace_below_follows_view() {
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws0 at x:-540 y:   0
     2 on ws1 at x: 100 y:   0
-    3 on ws2 at x:   0 y:1584
+    3 on ws2 at x:   0 y:1440
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
-    1 on ws0 at x:   0 y:-396
+    1 on ws0 at x:   0 y:-360
     2 on ws1 at x:  50 y:   0
-    3 on ws2 at x:   0 y:1188
+    3 on ws2 at x:   0 y:1080
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
-    1 on ws0 at x:   0 y:-792
+    1 on ws0 at x:   0 y:-720
     2 on ws1 at x:   0 y:   0
-    3 on ws2 at x:   0 y: 792
+    3 on ws2 at x:   0 y: 720
     ");
 }
 
@@ -1203,21 +1203,21 @@ fn move_window_to_new_workspace_above_follows_view() {
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws1 at x:-540 y:   0
     2 on ws0 at x: 100 y:   0
-    3 on ws2 at x:   0 y: 792
+    3 on ws2 at x:   0 y: 720
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
-    1 on ws1 at x:   0 y: 396
+    1 on ws1 at x:   0 y: 360
     2 on ws0 at x:  50 y:   0
-    3 on ws2 at x:   0 y:1188
+    3 on ws2 at x:   0 y:1080
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
-    1 on ws1 at x:   0 y: 792
+    1 on ws1 at x:   0 y: 720
     2 on ws0 at x:   0 y:   0
-    3 on ws2 at x:   0 y:1584
+    3 on ws2 at x:   0 y:1440
     ");
 }
 
@@ -1236,20 +1236,20 @@ fn move_window_to_new_workspace_below_without_focus() {
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws0 at x:-540 y:   0
     2 on ws1 at x: 100 y:   0
-    3 on ws2 at x:   0 y:1584
+    3 on ws2 at x:   0 y:1440
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws0 at x:   0 y:   0
-    2 on ws1 at x:  50 y: 396
-    3 on ws2 at x:   0 y:1584
+    2 on ws1 at x:  50 y: 360
+    3 on ws2 at x:   0 y:1440
     ");
 
     Op::AdvanceAnimations { msec_delta: 500 }.apply(&mut layout);
     assert_snapshot!(format_monitor_tiles(&layout), @r"
     1 on ws0 at x:   0 y:   0
-    2 on ws1 at x:   0 y: 792
-    3 on ws2 at x:   0 y:1584
+    2 on ws1 at x:   0 y: 720
+    3 on ws2 at x:   0 y:1440
     ");
 }

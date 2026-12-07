@@ -4929,3 +4929,185 @@ proptest! {
         check_ops_with_options(options, ops);
     }
 }
+
+#[test]
+fn free_horizontal_scroll_into_empty_space() {
+    let mut layout = check_ops([
+        Op::AddOutput(1),
+        Op::AddWindow {
+            params: TestWindowParams::new(1),
+        },
+        Op::Communicate(1),
+        Op::CompleteAnimations,
+    ]);
+
+    let initial_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+
+    // Move left past column 0 into empty space, then return.
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    let left_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    assert!(left_pos < initial_pos - 100.);
+
+    Op::FocusColumnRight.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    // Move right past the last column into empty space, then return.
+    Op::FocusColumnRight.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    let right_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    assert!(right_pos > initial_pos + 100.);
+
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    // Opening a new window while scrolled into empty left space inserts at index 0.
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    Op::AddWindow {
+        params: TestWindowParams::new(2),
+    }
+    .apply(&mut layout);
+    Op::Communicate(2).apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        *layout.active_workspace().unwrap().active_window().unwrap().id(),
+        2
+    );
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().active_column_idx(),
+        0
+    );
+}
+
+#[test]
+fn free_horizontal_scroll_on_empty_workspace() {
+    let mut layout = check_ops([Op::AddOutput(1)]);
+    assert_eq!(layout.active_workspace().unwrap().scrolling().view_pos(), 0.);
+
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert!(layout.active_workspace().unwrap().scrolling().view_pos() < -100.);
+
+    Op::FocusColumnRight.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(layout.active_workspace().unwrap().scrolling().view_pos(), 0.);
+}
+
+#[test]
+fn zero_vertical_workspace_gap_outside_overview() {
+    let layout = check_ops([
+        Op::AddOutput(1),
+        Op::AddWindow {
+            params: TestWindowParams::new(1),
+        },
+        Op::Communicate(1),
+        Op::CompleteAnimations,
+    ]);
+
+    let mon = layout.monitors().next().unwrap();
+    let geos: Vec<_> = mon.workspaces_render_geo().collect();
+    assert_eq!(geos[1].loc.y - geos[0].loc.y, geos[0].size.h);
+}
+
+#[test]
+fn touchpad_horizontal_swipe_into_empty_space_single_window() {
+    let mut layout = check_ops([
+        Op::AddOutput(1),
+        Op::AddWindow {
+            params: TestWindowParams::new(1),
+        },
+        Op::Communicate(1),
+        Op::CompleteAnimations,
+    ]);
+
+    let initial_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    let out = layout.outputs().next().unwrap().clone();
+
+    // Swipe 3 fingers left by 200 touchpad units -> moves into empty space to the left.
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(-200., Duration::from_millis(16), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+
+    let left_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    assert!(
+        left_pos < initial_pos - 1000.,
+        "expected left empty space, got {left_pos} vs {initial_pos}"
+    );
+
+    // Swipe 3 fingers right back onto the window.
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(200., Duration::from_millis(32), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    // Swipe 3 fingers right by 200 touchpad units -> moves into empty space to the right.
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(200., Duration::from_millis(48), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+
+    let right_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    assert!(
+        right_pos > initial_pos + 1000.,
+        "expected right empty space, got {right_pos} vs {initial_pos}"
+    );
+
+    // Swipe 3 fingers left back onto the window.
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(-200., Duration::from_millis(64), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    // A short 60-unit swipe left still cleanly enters left empty space outside Overview.
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(-60., Duration::from_millis(80), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+    assert!(layout.active_workspace().unwrap().scrolling().view_pos() < initial_pos - 1000.);
+
+    // Opening Overview snaps the view back onto the window, and inside Overview
+    // scrolling/focusing does NOT go off into empty space.
+    layout.toggle_overview();
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        initial_pos
+    );
+
+    layout.view_offset_gesture_begin(&out, None, true);
+    layout.view_offset_gesture_update(-200., Duration::from_millis(96), true);
+    layout.view_offset_gesture_end(Some(true));
+    Op::CompleteAnimations.apply(&mut layout);
+    let overview_swipe_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    assert!(
+        overview_swipe_pos >= -648. && overview_swipe_pos <= initial_pos,
+        "overview swipe must stay on the window, got {overview_swipe_pos}"
+    );
+}

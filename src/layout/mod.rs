@@ -1972,17 +1972,19 @@ impl<W: LayoutElement> Layout<W> {
     }
 
     pub fn focus_left(&mut self) {
+        let allow_empty_space = !self.overview_open;
         let Some(workspace) = self.active_workspace_mut() else {
             return;
         };
-        workspace.focus_left();
+        workspace.focus_left_or_scroll(allow_empty_space);
     }
 
     pub fn focus_right(&mut self) {
+        let allow_empty_space = !self.overview_open;
         let Some(workspace) = self.active_workspace_mut() else {
             return;
         };
-        workspace.focus_right();
+        workspace.focus_right_or_scroll(allow_empty_space);
     }
 
     pub fn focus_column_first(&mut self) {
@@ -3824,6 +3826,7 @@ impl<W: LayoutElement> Layout<W> {
         workspace_idx: Option<usize>,
         is_touchpad: bool,
     ) {
+        let allow_empty_space = !self.overview_open;
         let monitors = match &mut self.monitor_set {
             MonitorSet::Normal { monitors, .. } => monitors,
             MonitorSet::NoOutputs { .. } => unreachable!(),
@@ -3835,7 +3838,7 @@ impl<W: LayoutElement> Layout<W> {
                 if &monitor.output != output
                     || idx != workspace_idx.unwrap_or(monitor.active_workspace_idx)
                 {
-                    ws.view_offset_gesture_end(None);
+                    ws.view_offset_gesture_end(None, allow_empty_space);
                     continue;
                 }
 
@@ -3851,7 +3854,12 @@ impl<W: LayoutElement> Layout<W> {
         is_touchpad: bool,
     ) -> Option<Option<Output>> {
         let zoom = self.overview_zoom();
-        let delta_x = delta_x / zoom;
+        let delta_scale = if is_touchpad {
+            (zoom - 1.) / 2.5 + 1.
+        } else {
+            zoom
+        };
+        let delta_x = delta_x / delta_scale;
 
         let monitors = match &mut self.monitor_set {
             MonitorSet::Normal { monitors, .. } => monitors,
@@ -3876,6 +3884,7 @@ impl<W: LayoutElement> Layout<W> {
     }
 
     pub fn view_offset_gesture_end(&mut self, is_touchpad: Option<bool>) -> Option<Output> {
+        let allow_empty_space = !self.overview_open;
         let monitors = match &mut self.monitor_set {
             MonitorSet::Normal { monitors, .. } => monitors,
             MonitorSet::NoOutputs { .. } => return None,
@@ -3883,7 +3892,7 @@ impl<W: LayoutElement> Layout<W> {
 
         for monitor in monitors {
             for ws in &mut monitor.workspaces {
-                if ws.view_offset_gesture_end(is_touchpad) {
+                if ws.view_offset_gesture_end(is_touchpad, allow_empty_space) {
                     return Some(monitor.output.clone());
                 }
             }
@@ -3894,6 +3903,10 @@ impl<W: LayoutElement> Layout<W> {
 
     pub fn overview_gesture_begin(&mut self) {
         self.overview_open = true;
+
+        for ws in self.workspaces_mut() {
+            ws.scrolling_mut().snap_into_view_if_empty();
+        }
 
         let value = self.overview_progress.take().map_or(0., |p| p.value());
         let gesture = OverviewGesture {
@@ -4765,6 +4778,12 @@ impl<W: LayoutElement> Layout<W> {
     pub fn toggle_overview(&mut self) {
         self.overview_open = !self.overview_open;
 
+        if self.overview_open {
+            for ws in self.workspaces_mut() {
+                ws.scrolling_mut().snap_into_view_if_empty();
+            }
+        }
+
         let from = self.overview_progress.take().map_or(0., |p| p.value());
         let to = if self.overview_open { 1. } else { 0. };
 
@@ -5071,7 +5090,7 @@ impl<W: LayoutElement> Layout<W> {
                         } else {
                             // Cancel the view offset gesture after workspace switches, moves, etc.
                             if !self.overview_open && ws_idx != mon.active_workspace_idx {
-                                ws.view_offset_gesture_end(None);
+                                ws.view_offset_gesture_end(None, !self.overview_open);
                             }
                         }
                     }
@@ -5080,7 +5099,7 @@ impl<W: LayoutElement> Layout<W> {
             MonitorSet::NoOutputs { workspaces, .. } => {
                 for ws in workspaces {
                     ws.refresh(false, false);
-                    ws.view_offset_gesture_end(None);
+                    ws.view_offset_gesture_end(None, !self.overview_open);
                 }
             }
         }
