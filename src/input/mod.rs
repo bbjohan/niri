@@ -50,7 +50,7 @@ use self::pick_color_grab::PickColorGrab;
 use self::pick_window_grab::PickWindowGrab;
 use self::resize_grab::ResizeGrab;
 use self::spatial_movement_grab::SpatialMovementGrab;
-#[cfg(feature = "dbus")]
+#[cfg(feature = "a11y")]
 use crate::dbus::freedesktop_a11y::KbMonBlock;
 #[cfg(feature = "dbus")]
 use crate::dbus::gnome_shell::GlobalShortcutsPortalBinds;
@@ -508,7 +508,7 @@ impl State {
         //
         // Other accessibility-grabbed keys should still update our XKB state, but not cause any
         // other changes.
-        #[cfg(feature = "dbus")]
+        #[cfg(feature = "a11y")]
         let block = {
             let block = self.a11y_process_key(
                 Duration::from_micros(time.micros()),
@@ -532,7 +532,7 @@ impl State {
             }
             block
         };
-        #[cfg(not(feature = "dbus"))]
+        #[cfg(not(feature = "a11y"))]
         let _ = consumed_by_a11y;
 
         // We can't use smithay's `input` here because we want to forward _and_ handle
@@ -619,7 +619,7 @@ impl State {
 
                 // After updating XKB state from accessibility-grabbed keys, return right away and
                 // don't handle them.
-                #[cfg(feature = "dbus")]
+                #[cfg(feature = "a11y")]
                 if block != KbMonBlock::Pass {
                     // HACK: there's a slight problem with this code. Here we filter out keys
                     // consumed by accessibility from getting sent to the Wayland client. However,
@@ -2407,7 +2407,7 @@ impl State {
                 if self.niri.hotkey_overlay.show() {
                     self.niri.queue_redraw_all();
 
-                    #[cfg(feature = "dbus")]
+                    #[cfg(feature = "a11y")]
                     self.niri.a11y_announce_hotkey_overlay();
                 }
             }
@@ -3166,7 +3166,7 @@ impl State {
         }
 
         // Notify a11y.
-        #[cfg(feature = "dbus")]
+        #[cfg(feature = "a11y")]
         self.a11y_notify_pointer_motion();
 
         // Redraw to update the cursor position.
@@ -3269,7 +3269,7 @@ impl State {
         }
 
         // Notify a11y.
-        #[cfg(feature = "dbus")]
+        #[cfg(feature = "a11y")]
         self.a11y_notify_pointer_motion();
 
         // Redraw to update the cursor position.

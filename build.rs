@@ -7,4 +7,6 @@ fn main() {
     {
         println!("cargo:rustc-cfg=have_libinput_plugin_system")
     }
+    #[cfg(target_os = "linux")]
+    println!("cargo:rustc-link-lib=jemalloc");
 }

@@ -39,7 +39,43 @@ const DEFAULT_LOG_FILTER: &str = "niri=debug,smithay::backend::renderer::gles=er
 static GLOBAL: tracy_client::ProfiledAllocator<std::alloc::System> =
     tracy_client::ProfiledAllocator::new(std::alloc::System, 100);
 
+#[cfg(all(target_os = "linux", not(feature = "profile-with-tracy-allocations")))]
+#[repr(transparent)]
+pub struct SyncCStr(*const libc::c_char);
+#[cfg(all(target_os = "linux", not(feature = "profile-with-tracy-allocations")))]
+unsafe impl Sync for SyncCStr {}
+
+#[cfg(all(target_os = "linux", not(feature = "profile-with-tracy-allocations")))]
+#[no_mangle]
+pub static malloc_conf: SyncCStr =
+    SyncCStr(c"narenas:2,background_thread:true,dirty_decay_ms:500,muzzy_decay_ms:500".as_ptr());
+
+#[cfg(all(target_os = "linux", not(feature = "profile-with-tracy-allocations")))]
+extern "C" {
+    fn mallctl(
+        name: *const libc::c_char,
+        oldp: *mut libc::c_void,
+        oldlenp: *mut libc::size_t,
+        newp: *mut libc::c_void,
+        newlen: libc::size_t,
+    ) -> libc::c_int;
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(all(target_os = "linux", not(feature = "profile-with-tracy-allocations")))]
+    unsafe {
+        // Keep libjemalloc linked even under --as-needed.
+        let mut epoch: u64 = 1;
+        let mut sz = std::mem::size_of::<u64>();
+        let _ = mallctl(
+            c"epoch".as_ptr(),
+            (&mut epoch as *mut u64).cast(),
+            &mut sz,
+            std::ptr::null_mut(),
+            0,
+        );
+    }
+
     if env::var_os("NOTIFY_SOCKET").is_some() {
         IS_SYSTEMD_SERVICE.store(true, Ordering::Relaxed);
     }
@@ -253,7 +289,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "dbus")]
     dbus::DBusServers::start(&mut state, cli.session);
 
-    #[cfg(feature = "dbus")]
+    #[cfg(feature = "a11y")]
     if cli.session {
         state.niri.a11y.start();
     }

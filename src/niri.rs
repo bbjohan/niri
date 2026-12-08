@@ -120,7 +120,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::wayland::xdg_foreign::XdgForeignState;
 use wayland_server::protocol::wl_output::WlOutput;
 
-#[cfg(feature = "dbus")]
+#[cfg(feature = "a11y")]
 use crate::a11y::A11y;
 use crate::animation::Clock;
 use crate::backend::tty::SurfaceDmabufFeedback;
@@ -469,9 +469,9 @@ pub struct Niri {
 
     #[cfg(feature = "dbus")]
     pub dbus: Option<crate::dbus::DBusServers>,
-    #[cfg(feature = "dbus")]
+    #[cfg(feature = "a11y")]
     pub a11y_manager: Option<crate::dbus::freedesktop_a11y::Manager>,
-    #[cfg(feature = "dbus")]
+    #[cfg(feature = "a11y")]
     pub a11y: A11y,
     #[cfg(feature = "dbus")]
     pub inhibit_power_key_fd: Option<zbus::zvariant::OwnedFd>,
@@ -918,7 +918,7 @@ impl State {
         self.ipc_refresh_touchpad();
 
         // Needs to be called after updating the keyboard focus.
-        #[cfg(feature = "dbus")]
+        #[cfg(feature = "a11y")]
         self.niri.refresh_a11y();
     }
 
@@ -1743,7 +1743,7 @@ impl State {
                 self.niri.config_error_notification.show();
                 self.niri.queue_redraw_all();
 
-                #[cfg(feature = "dbus")]
+                #[cfg(feature = "a11y")]
                 self.niri.a11y_announce_config_error();
 
                 return;
@@ -2828,7 +2828,7 @@ impl Niri {
         #[cfg(feature = "dbus")]
         let global_shortcuts = GlobalShortcutsPortalBinds::new();
 
-        #[cfg(feature = "dbus")]
+        #[cfg(feature = "a11y")]
         let a11y = A11y::new(event_loop.clone());
 
         // This timer's purpose is not only to send frame callbacks to invisible surfaces,
@@ -3057,9 +3057,9 @@ impl Niri {
 
             #[cfg(feature = "dbus")]
             dbus: None,
-            #[cfg(feature = "dbus")]
+            #[cfg(feature = "a11y")]
             a11y_manager: None,
-            #[cfg(feature = "dbus")]
+            #[cfg(feature = "a11y")]
             a11y,
             #[cfg(feature = "dbus")]
             inhibit_power_key_fd: None,

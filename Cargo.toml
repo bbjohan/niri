@@ -140,8 +140,10 @@ pkg-config = "0.3"
 
 [features]
 default = ["dbus", "systemd", "xdp-gnome-screencast"]
-# Enables D-Bus support (serve various freedesktop and GNOME interfaces, accessibility tree, power button handling).
-dbus = ["dep:zbus", "dep:accesskit", "dep:accesskit_unix"]
+# Enables D-Bus support (serve various freedesktop and GNOME interfaces, power button handling).
+dbus = ["dep:zbus"]
+# Enables screen-reader / AT-SPI accessibility bridge (accesskit + a11y manager).
+a11y = ["dbus", "dep:accesskit", "dep:accesskit_unix"]
 # Enables systemd integration (global environment, apps in transient scopes).
 systemd = ["dbus"]
 # Enables screencasting support through xdg-desktop-portal-gnome.
@@ -200,3 +202,7 @@ assets = [
     ["resources/niri.service", "/usr/lib/systemd/user/", "644"],
     ["resources/niri-shutdown.target", "/usr/lib/systemd/user/", "644"],
 ]
+
+[patch."https://github.com/Smithay/smithay.git"]
+smithay = { path = "../smithay" }
+smithay-drm-extras = { path = "../smithay/smithay-drm-extras" }

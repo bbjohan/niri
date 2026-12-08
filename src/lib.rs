@@ -1,7 +1,7 @@
 #[macro_use]
 extern crate tracing;
 
-#[cfg(feature = "dbus")]
+#[cfg(feature = "a11y")]
 pub mod a11y;
 pub mod animation;
 pub mod backend;

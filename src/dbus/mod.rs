@@ -8,6 +8,7 @@ use zbus::zvariant::NoneValue as _;
 
 use crate::niri::State;
 
+#[cfg(feature = "a11y")]
 pub mod freedesktop_a11y;
 pub mod freedesktop_locale1;
 pub mod freedesktop_login1;
@@ -44,6 +45,7 @@ pub struct DBusServers {
     pub conn_screen_cast: Option<Connection>,
     pub conn_login1: Option<Connection>,
     pub conn_locale1: Option<Connection>,
+    #[cfg(feature = "a11y")]
     pub conn_a11y_manager: Option<Connection>,
 }
 
@@ -150,22 +152,27 @@ impl DBusServers {
                 dbus.conn_screen_cast = try_start(screen_cast, is_session_instance);
             }
 
-            let (to_niri, from_a11y) = calloop::channel::channel();
-            let (to_a11y, from_niri) = async_channel::unbounded();
-            niri.event_loop
-                .insert_source(from_a11y, move |event, _, state| match event {
-                    calloop::channel::Event::Msg(msg) => state.on_a11y_manager_msg(&to_a11y, msg),
-                    calloop::channel::Event::Closed => (),
-                })
-                .unwrap();
-            let a11y_manager = freedesktop_a11y::Manager::new(to_niri, from_niri);
-            match a11y_manager.start(is_session_instance) {
-                Ok(conn) => {
-                    dbus.conn_a11y_manager = Some(conn);
-                    niri.a11y_manager = Some(a11y_manager);
-                }
-                Err(err) => {
-                    warn!("error starting a11y manager: {err:?}");
+            #[cfg(feature = "a11y")]
+            {
+                let (to_niri, from_a11y) = calloop::channel::channel();
+                let (to_a11y, from_niri) = async_channel::unbounded();
+                niri.event_loop
+                    .insert_source(from_a11y, move |event, _, state| match event {
+                        calloop::channel::Event::Msg(msg) => {
+                            state.on_a11y_manager_msg(&to_a11y, msg)
+                        }
+                        calloop::channel::Event::Closed => (),
+                    })
+                    .unwrap();
+                let a11y_manager = freedesktop_a11y::Manager::new(to_niri, from_niri);
+                match a11y_manager.start(is_session_instance) {
+                    Ok(conn) => {
+                        dbus.conn_a11y_manager = Some(conn);
+                        niri.a11y_manager = Some(a11y_manager);
+                    }
+                    Err(err) => {
+                        warn!("error starting a11y manager: {err:?}");
+                    }
                 }
             }
         }
