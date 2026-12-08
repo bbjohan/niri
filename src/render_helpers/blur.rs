@@ -44,6 +44,7 @@ pub struct BlurProgram(Rc<BlurProgramInner>);
 struct BlurProgramInner {
     down: BlurProgramInternal,
     up: BlurProgramInternal,
+    fbo: ffi::types::GLuint,
 }
 
 #[derive(Debug)]
@@ -80,7 +81,9 @@ impl BlurProgram {
                     .context("error compiling blur_down shader")?;
                 let up = compile_program(gl, include_str!("shaders/blur_up.frag"))
                     .context("error compiling blur_up shader")?;
-                Ok(Self(Rc::new(BlurProgramInner { down, up })))
+                let mut fbo = 0;
+                gl.GenFramebuffers(1, &mut fbo as *mut _);
+                Ok(Self(Rc::new(BlurProgramInner { down, up, fbo })))
             })
             .context("error making GL context current")?
     }
@@ -89,6 +92,9 @@ impl BlurProgram {
         renderer.with_context(move |gl| unsafe {
             gl.DeleteProgram(self.0.down.program);
             gl.DeleteProgram(self.0.up.program);
+            if self.0.fbo != 0 {
+                gl.DeleteFramebuffers(1, &self.0.fbo as *const _);
+            }
         })
     }
 }
@@ -207,9 +213,14 @@ impl Blur {
 
             gl.ActiveTexture(ffi::TEXTURE0);
 
-            let mut fbos = [0; 2];
-            gl.GenFramebuffers(fbos.len() as _, fbos.as_mut_ptr());
-            gl.BindFramebuffer(ffi::FRAMEBUFFER, fbos[0]);
+            let mut temp_fbo = 0;
+            let fbo = if self.program.0.fbo != 0 {
+                self.program.0.fbo
+            } else {
+                gl.GenFramebuffers(1, &mut temp_fbo as *mut _);
+                temp_fbo
+            };
+            gl.BindFramebuffer(ffi::FRAMEBUFFER, fbo);
 
             let program = &self.program.0.down;
             gl.UseProgram(program.program);
@@ -334,7 +345,9 @@ impl Blur {
             gl.DisableVertexAttribArray(program.attrib_vert as u32);
 
             gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
-            gl.DeleteFramebuffers(fbos.len() as _, fbos.as_ptr());
+            if temp_fbo != 0 {
+                gl.DeleteFramebuffers(1, &temp_fbo as *const _);
+            }
         })?;
 
         Ok(self.textures[0].clone())

@@ -3170,8 +3170,11 @@ impl State {
         self.a11y_notify_pointer_motion();
 
         // Redraw to update the cursor position.
-        // FIXME: redraw only outputs overlapping the cursor.
-        self.niri.queue_redraw_all();
+        if is_dnd_grab || self.niri.screenshot_ui.is_open() {
+            self.niri.queue_redraw_all();
+        } else {
+            self.niri.queue_redraw_for_pointer_move(pos, new_pos);
+        }
     }
 
     fn on_pointer_motion_absolute<I: InputBackend>(
@@ -3193,6 +3196,7 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
 
         let pointer = self.niri.seat.get_pointer().unwrap();
+        let old_pos = pointer.current_location();
 
         if let Some(output) = self.niri.screenshot_ui.selection_output() {
             let geom = self.niri.global_space.output_geometry(output).unwrap();
@@ -3269,8 +3273,11 @@ impl State {
         self.a11y_notify_pointer_motion();
 
         // Redraw to update the cursor position.
-        // FIXME: redraw only outputs overlapping the cursor.
-        self.niri.queue_redraw_all();
+        if is_dnd_grab || self.niri.screenshot_ui.is_open() {
+            self.niri.queue_redraw_all();
+        } else {
+            self.niri.queue_redraw_for_pointer_move(old_pos, pos);
+        }
     }
 
     fn find_pointer_bind(

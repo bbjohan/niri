@@ -255,6 +255,8 @@ impl RenderElement<GlesRenderer> for FramebufferEffectElement {
                 }
             }
 
+            let blit_fbo = super::shaders::Shaders::get(guard.as_mut()).blit_fbo;
+
             // We can't use renderer.with_context() as that will reset the GlesFrame binding that we
             // want to blit from.
             drop(guard);
@@ -269,8 +271,13 @@ impl RenderElement<GlesRenderer> for FramebufferEffectElement {
                 // BlitFramebuffer is affected by the scissor test, we don't want that.
                 gl.Disable(ffi::SCISSOR_TEST);
 
-                let mut fbo = 0;
-                gl.GenFramebuffers(1, &mut fbo as *mut _);
+                let mut temp_fbo = 0;
+                let fbo = if blit_fbo != 0 {
+                    blit_fbo
+                } else {
+                    gl.GenFramebuffers(1, &mut temp_fbo as *mut _);
+                    temp_fbo
+                };
                 gl.BindFramebuffer(ffi::DRAW_FRAMEBUFFER, fbo);
 
                 gl.FramebufferTexture2D(
@@ -298,7 +305,9 @@ impl RenderElement<GlesRenderer> for FramebufferEffectElement {
                 gl.BindFramebuffer(ffi::DRAW_FRAMEBUFFER, current_fbo as u32);
                 gl.Enable(ffi::SCISSOR_TEST);
 
-                gl.DeleteFramebuffers(1, &mut fbo as *mut _);
+                if temp_fbo != 0 {
+                    gl.DeleteFramebuffers(1, &mut temp_fbo as *mut _);
+                }
 
                 if gl.GetError() != ffi::NO_ERROR {
                     Err(GlesError::BlitError)

@@ -4196,6 +4196,31 @@ impl Niri {
         }
     }
 
+    /// Schedules an immediate redraw only on outputs overlapping a pointer move between two points.
+    pub fn queue_redraw_for_pointer_move(
+        &mut self,
+        old_pos: Point<f64, Logical>,
+        new_pos: Point<f64, Logical>,
+    ) {
+        let old_rect = Rectangle::new(old_pos - Point::from((128., 128.)), Size::from((256., 256.)));
+        let new_rect = Rectangle::new(new_pos - Point::from((128., 128.)), Size::from((256., 256.)));
+        let mut any = false;
+        for output in self.global_space.outputs() {
+            if let Some(geo) = self.global_space.output_geometry(output) {
+                let geo = geo.to_f64();
+                if geo.overlaps(old_rect) || geo.overlaps(new_rect) {
+                    if let Some(state) = self.output_state.get_mut(output) {
+                        state.redraw_state = mem::take(&mut state.redraw_state).queue_redraw();
+                        any = true;
+                    }
+                }
+            }
+        }
+        if !any {
+            self.queue_redraw_all();
+        }
+    }
+
     /// Schedules an immediate redraw if one is not already scheduled.
     pub fn queue_redraw(&mut self, output: &Output) {
         let state = self.output_state.get_mut(output).unwrap();
@@ -5114,8 +5139,6 @@ impl Niri {
                 false,
                 &mut |elem| elements.push(elem.into()),
             );
-            // Avoid unused capacity remaining forever.
-            elements.shrink_to_fit();
         }
 
         let mut buffer = xray.backdrop[ctx.target as usize].borrow_mut();
@@ -5131,8 +5154,6 @@ impl Niri {
                 true,
                 &mut |elem| elements.push(elem.into()),
             );
-            // Avoid unused capacity remaining forever.
-            elements.shrink_to_fit();
         }
     }
 

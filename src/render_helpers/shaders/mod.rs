@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use glam::Mat3;
 use smithay::backend::renderer::gles::{
-    GlesError, GlesFrame, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
+    ffi, GlesError, GlesFrame, GlesRenderer, GlesTexProgram, Uniform, UniformName, UniformType,
     UniformValue,
 };
 
@@ -21,6 +21,7 @@ pub struct Shaders {
     pub custom_resize: RefCell<Option<ShaderProgram>>,
     pub custom_close: RefCell<Option<ShaderProgram>>,
     pub custom_open: RefCell<Option<ShaderProgram>>,
+    pub blit_fbo: ffi::types::GLuint,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -148,6 +149,14 @@ impl Shaders {
             })
             .ok();
 
+        let blit_fbo = renderer
+            .with_context(|gl| unsafe {
+                let mut fbo = 0;
+                gl.GenFramebuffers(1, &mut fbo as *mut _);
+                fbo
+            })
+            .unwrap_or(0);
+
         Self {
             border,
             shadow,
@@ -159,6 +168,7 @@ impl Shaders {
             custom_resize: RefCell::new(None),
             custom_close: RefCell::new(None),
             custom_open: RefCell::new(None),
+            blit_fbo,
         }
     }
 
