@@ -199,7 +199,7 @@ use crate::utils::{
 use crate::window::mapped::{MappedId, WindowCastRenderElements};
 use crate::window::{InitialConfigureState, Mapped, ResolvedWindowRules, Unmapped, WindowRef};
 
-const CLEAR_COLOR_LOCKED: [f32; 4] = [0.3, 0.1, 0.1, 1.];
+const CLEAR_COLOR_LOCKED: [f32; 4] = [0.086, 0.086, 0.086, 1.];
 
 /// How long to keep ignoring the power key after waking up.
 ///
@@ -447,6 +447,7 @@ pub struct Niri {
     pub mods_with_finger_scroll_binds: HashSet<Modifiers>,
 
     pub lock_state: LockState,
+    pub boot_locked: bool,
 
     // State that we last sent to the logind LockedHint.
     pub locked_hint: Option<bool>,
@@ -3037,6 +3038,9 @@ impl Niri {
             mods_with_finger_scroll_binds,
 
             lock_state: LockState::Unlocked,
+            boot_locked: is_session_instance
+                && std::env::var_os("NIRI_START_LOCKED")
+                    .is_some_and(|v| !v.is_empty() && v != "0"),
             locked_hint: None,
 
             screenshot_ui,
@@ -7232,10 +7236,11 @@ impl Niri {
     }
 
     pub fn is_locked(&self) -> bool {
-        match self.lock_state {
-            LockState::Unlocked | LockState::WaitingForSurfaces { .. } => false,
-            LockState::Locking(_) | LockState::Locked(_) => true,
-        }
+        self.boot_locked
+            || match self.lock_state {
+                LockState::Unlocked | LockState::WaitingForSurfaces { .. } => false,
+                LockState::Locking(_) | LockState::Locked(_) => true,
+            }
     }
 
     pub fn lock(&mut self, confirmation: SessionLocker) {
@@ -7373,6 +7378,7 @@ impl Niri {
 
     pub fn unlock(&mut self) {
         info!("unlocking session");
+        self.boot_locked = false;
 
         let prev = mem::take(&mut self.lock_state);
         if let LockState::WaitingForSurfaces { deadline_token, .. } = prev {
