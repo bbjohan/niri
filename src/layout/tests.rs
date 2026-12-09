@@ -5111,3 +5111,77 @@ fn touchpad_horizontal_swipe_into_empty_space_single_window() {
         "overview swipe must stay on the window, got {overview_swipe_pos}"
     );
 }
+
+#[test]
+fn two_windows_left_right_empty_desktop_slots() {
+    let mut layout = check_ops([
+        Op::AddOutput(1),
+        Op::AddWindow {
+            params: TestWindowParams::new(1),
+        },
+        Op::Communicate(1),
+        Op::AddWindow {
+            params: TestWindowParams::new(2),
+        },
+        Op::Communicate(2),
+        Op::CompleteAnimations,
+    ]);
+
+    // Window 2 is rightmost (index 1) and active.
+    assert_eq!(
+        *layout.active_workspace().unwrap().active_window().unwrap().id(),
+        2
+    );
+
+    // Go right past rightmost window -> snaps to empty desktop, active_window is None!
+    Op::FocusColumnRight.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert!(layout.active_workspace().unwrap().active_window().is_none());
+    assert!(layout.active_workspace().unwrap().scrolling().is_in_empty_space());
+
+    // Pressing Right again stays on the single right empty desktop slot (no infinite drift).
+    let right_empty_pos = layout.active_workspace().unwrap().scrolling().view_pos();
+    Op::FocusColumnRight.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().view_pos(),
+        right_empty_pos
+    );
+
+    // Going Left once returns to rightmost window 2.
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        *layout.active_workspace().unwrap().active_window().unwrap().id(),
+        2
+    );
+
+    // Go Left onto window 1, then Left again past leftmost window -> left empty desktop!
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        *layout.active_workspace().unwrap().active_window().unwrap().id(),
+        1
+    );
+
+    Op::FocusColumnLeft.apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert!(layout.active_workspace().unwrap().active_window().is_none());
+    assert!(layout.active_workspace().unwrap().scrolling().is_in_empty_space());
+
+    // Opening window 3 while in left empty desktop inserts it at column 0 and focuses it.
+    Op::AddWindow {
+        params: TestWindowParams::new(3),
+    }
+    .apply(&mut layout);
+    Op::Communicate(3).apply(&mut layout);
+    Op::CompleteAnimations.apply(&mut layout);
+    assert_eq!(
+        *layout.active_workspace().unwrap().active_window().unwrap().id(),
+        3
+    );
+    assert_eq!(
+        layout.active_workspace().unwrap().scrolling().active_column_idx(),
+        0
+    );
+}

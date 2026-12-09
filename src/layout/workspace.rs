@@ -677,7 +677,9 @@ impl<W: LayoutElement> Workspace<W> {
                 }
             }
             WorkspaceAddWindowTarget::NextTo(next_to) => {
-                let activate = activate.map_smart(|| self.active_window().unwrap().id() == next_to);
+                let activate = activate.map_smart(|| {
+                    self.active_window().is_some_and(|w| *w.id() == *next_to)
+                });
 
                 let floating_has_window = self.floating.has_window(next_to);
 

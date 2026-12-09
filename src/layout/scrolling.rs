@@ -362,7 +362,16 @@ impl<W: LayoutElement> ScrollingSpace<W> {
 
         // Apply always-center and such right away.
         if !self.columns.is_empty() && !self.view_offset.is_gesture() {
-            self.animate_view_offset_to_column(None, self.active_column_idx, None);
+            if self.is_in_left_empty_space() {
+                let snap = self.left_empty_snap_pos();
+                self.animate_view_offset(0, snap - self.column_x(0));
+            } else if self.is_in_right_empty_space() {
+                let last = self.columns.len() - 1;
+                let snap = self.right_empty_snap_pos();
+                self.animate_view_offset(last, snap - self.column_x(last));
+            } else {
+                self.animate_view_offset_to_column(None, self.active_column_idx, None);
+            }
         }
     }
 
@@ -430,13 +439,14 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         let view_pos = Point::from((self.view_pos(), 0.));
         let view_size = self.view_size;
         let active_idx = self.active_column_idx;
+        let in_empty_space = self.is_in_empty_space();
         for (col_idx, (col, col_x)) in self.columns_mut().enumerate() {
             // Skip columns belonging to a different render layer.
             if layer.is_normal() == col.is_moving_between_workspaces() {
                 continue;
             }
 
-            let is_active = is_active && col_idx == active_idx;
+            let is_active = is_active && col_idx == active_idx && !in_empty_space;
             let col_off = Point::from((col_x, 0.));
             let col_pos = view_pos - col_off - col.render_offset();
             let view_rect = Rectangle::new(col_pos, view_size);
@@ -457,7 +467,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
     pub fn active_window(&self) -> Option<&W> {
-        if self.columns.is_empty() {
+        if self.columns.is_empty() || self.is_in_empty_space() {
             return None;
         }
 
@@ -466,7 +476,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
     pub fn active_window_mut(&mut self) -> Option<&mut W> {
-        if self.columns.is_empty() {
+        if self.columns.is_empty() || self.is_in_empty_space() {
             return None;
         }
 
@@ -1005,12 +1015,11 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         anim_config: Option<niri_config::Animation>,
     ) {
         let was_empty = self.columns.is_empty();
+        let was_in_left_empty = !was_empty && self.is_in_left_empty_space();
+        let was_in_empty_space = !was_empty && self.is_in_empty_space();
 
         let idx = idx.unwrap_or_else(|| {
-            if was_empty
-                || (self.active_column_idx == 0
-                    && self.target_view_pos() < self.left_empty_threshold() - 1. / self.scale)
-            {
+            if was_empty || (self.active_column_idx == 0 && was_in_left_empty) {
                 0
             } else {
                 self.active_column_idx + 1
@@ -1053,12 +1062,26 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                     ViewOffset::Static(self.compute_new_view_offset_for_column(None, idx, None));
             }
 
-            let prev_offset = (!was_empty && idx == self.active_column_idx + 1)
+            let prev_offset = (!was_empty && !was_in_empty_space && idx == self.active_column_idx + 1)
                 .then(|| self.view_offset.stationary());
 
             let anim_config =
                 anim_config.unwrap_or(self.options.animations.horizontal_view_movement.0);
-            self.activate_column_with_anim_config(idx, anim_config);
+            if was_in_left_empty && idx == 0 {
+                let target_pos = self.left_empty_threshold();
+                self.active_column_idx = 0;
+                self.activate_prev_column_on_removal = None;
+                self.view_offset_to_restore = None;
+                self.interactive_resize = None;
+                self.animate_view_offset_to_column_with_config(
+                    Some(target_pos),
+                    0,
+                    None,
+                    anim_config,
+                );
+            } else {
+                self.activate_column_with_anim_config(idx, anim_config);
+            }
             self.activate_prev_column_on_removal = prev_offset;
         }
     }
@@ -1631,14 +1654,45 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         last_right.max(self.left_empty_threshold())
     }
 
-    fn is_in_empty_space(&self) -> bool {
+    fn is_in_left_empty_space(&self) -> bool {
         if self.columns.is_empty() {
             return false;
         }
         let pixel = 1. / self.scale;
         let target_pos = self.target_view_pos();
-        target_pos < self.left_empty_threshold() - pixel
-            || target_pos > self.right_empty_threshold() + pixel
+        let view_right = target_pos + self.working_area.loc.x + self.working_area.size.w;
+        target_pos < self.left_empty_threshold() - pixel && view_right <= pixel
+    }
+
+    fn is_in_right_empty_space(&self) -> bool {
+        if self.columns.is_empty() {
+            return false;
+        }
+        let pixel = 1. / self.scale;
+        let target_pos = self.target_view_pos();
+        let last = self.columns.len() - 1;
+        let last_end = self.column_x(last) + self.columns[last].width();
+        let view_left = target_pos + self.working_area.loc.x;
+        target_pos > self.right_empty_threshold() + pixel && view_left >= last_end - pixel
+    }
+
+    pub fn is_in_empty_space(&self) -> bool {
+        self.is_in_left_empty_space() || self.is_in_right_empty_space()
+    }
+
+    fn left_empty_snap_pos(&self) -> f64 {
+        let step = self.working_area.size.w.max(1.);
+        let clear_left =
+            -self.working_area.loc.x - self.view_size.w.max(step) - self.options.layout.gaps;
+        (self.left_empty_threshold() - step).min(clear_left)
+    }
+
+    fn right_empty_snap_pos(&self) -> f64 {
+        let step = self.working_area.size.w.max(1.);
+        let last = self.columns.len() - 1;
+        let last_end = self.column_x(last) + self.columns[last].width();
+        let clear_right = last_end + self.options.layout.gaps - self.working_area.loc.x;
+        (self.right_empty_threshold() + step).max(clear_right)
     }
 
     pub fn focus_left(&mut self) -> bool {
@@ -1665,14 +1719,12 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             }
             return;
         }
-        let pixel = 1. / self.scale;
-        let target_pos = self.target_view_pos();
-        let left_bound = self.left_empty_threshold();
-        let right_bound = self.right_empty_threshold();
-        if target_pos < left_bound - pixel {
+        if self.is_in_left_empty_space() {
+            let left_bound = self.left_empty_threshold();
             self.animate_view_offset(0, left_bound - self.column_x(0));
-        } else if target_pos > right_bound + pixel {
+        } else if self.is_in_right_empty_space() {
             let last = self.columns.len() - 1;
+            let right_bound = self.right_empty_threshold();
             self.animate_view_offset(last, right_bound - self.column_x(last));
         }
     }
@@ -1685,25 +1737,26 @@ impl<W: LayoutElement> ScrollingSpace<W> {
 
         let step = self.working_area.size.w.max(1.);
         if self.columns.is_empty() {
-            let new_offset = self.view_offset.target() - step;
+            let pixel = 1. / self.scale;
+            let new_offset = if self.view_offset.target() > pixel {
+                0.
+            } else {
+                -step
+            };
             self.animate_view_offset(0, new_offset);
             return;
         }
 
-        let pixel = 1. / self.scale;
-        let target_pos = self.target_view_pos();
         let last = self.columns.len() - 1;
-        let right_bound = self.right_empty_threshold();
-
-        if self.active_column_idx == last && target_pos > right_bound + pixel {
-            let new_pos = (target_pos - step).max(right_bound);
-            self.animate_view_offset(last, new_pos - self.column_x(last));
+        if self.is_in_right_empty_space() {
+            let right_bound = self.right_empty_threshold();
+            self.animate_view_offset(last, right_bound - self.column_x(last));
             return;
         }
 
-        if self.active_column_idx == 0 {
-            let new_pos = target_pos - step;
-            self.animate_view_offset(0, new_pos - self.column_x(0));
+        if self.is_in_left_empty_space() || self.active_column_idx == 0 {
+            let snap = self.left_empty_snap_pos();
+            self.animate_view_offset(0, snap - self.column_x(0));
             return;
         }
 
@@ -1718,25 +1771,26 @@ impl<W: LayoutElement> ScrollingSpace<W> {
 
         let step = self.working_area.size.w.max(1.);
         if self.columns.is_empty() {
-            let new_offset = self.view_offset.target() + step;
+            let pixel = 1. / self.scale;
+            let new_offset = if self.view_offset.target() < -pixel {
+                0.
+            } else {
+                step
+            };
             self.animate_view_offset(0, new_offset);
             return;
         }
 
-        let pixel = 1. / self.scale;
-        let target_pos = self.target_view_pos();
-        let left_bound = self.left_empty_threshold();
-
-        if self.active_column_idx == 0 && target_pos < left_bound - pixel {
-            let new_pos = (target_pos + step).min(left_bound);
-            self.animate_view_offset(0, new_pos - self.column_x(0));
+        if self.is_in_left_empty_space() {
+            let left_bound = self.left_empty_threshold();
+            self.animate_view_offset(0, left_bound - self.column_x(0));
             return;
         }
 
-        if self.active_column_idx + 1 >= self.columns.len() {
-            let last = self.columns.len() - 1;
-            let new_pos = target_pos + step;
-            self.animate_view_offset(last, new_pos - self.column_x(last));
+        let last = self.columns.len() - 1;
+        if self.is_in_right_empty_space() || self.active_column_idx + 1 >= self.columns.len() {
+            let snap = self.right_empty_snap_pos();
+            self.animate_view_offset(last, snap - self.column_x(last));
             return;
         }
 
@@ -3650,6 +3704,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
 
         let left_bound = self.left_empty_threshold();
         let right_bound = self.right_empty_threshold();
+        let left_snap = self.left_empty_snap_pos();
+        let right_snap = self.right_empty_snap_pos();
         let step = self.working_area.size.w.max(1.);
         let pixel = 1. / self.scale;
         let flick = if is_touchpad_gesture {
@@ -3663,23 +3719,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
 
         if allow_empty_space {
             if start_view_pos < left_bound - pixel {
-                let current_k = ((left_bound - start_view_pos) / step).round().max(1.);
-                if target_view_pos < start_view_pos - flick {
-                    let k = ((left_bound - target_view_pos) / step)
-                        .round()
-                        .max(current_k + 1.);
-                    override_snap = Some(Snap {
-                        view_pos: left_bound - k * step,
-                        col_idx: 0,
-                    });
-                } else if target_view_pos > start_view_pos + flick {
-                    let k = (current_k - 1.).max(0.);
-                    if k >= 1. {
-                        override_snap = Some(Snap {
-                            view_pos: left_bound - k * step,
-                            col_idx: 0,
-                        });
-                    } else if target_view_pos <= left_bound + flick {
+                if target_view_pos > start_view_pos + flick {
+                    if target_view_pos <= left_bound + flick {
                         override_snap = Some(Snap {
                             view_pos: left_bound,
                             col_idx: 0,
@@ -3687,28 +3728,13 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                     }
                 } else {
                     override_snap = Some(Snap {
-                        view_pos: left_bound - current_k * step,
+                        view_pos: left_snap,
                         col_idx: 0,
                     });
                 }
             } else if start_view_pos > right_bound + pixel {
-                let current_k = ((start_view_pos - right_bound) / step).round().max(1.);
-                if target_view_pos > start_view_pos + flick {
-                    let k = ((target_view_pos - right_bound) / step)
-                        .round()
-                        .max(current_k + 1.);
-                    override_snap = Some(Snap {
-                        view_pos: right_bound + k * step,
-                        col_idx: last_col_idx,
-                    });
-                } else if target_view_pos < start_view_pos - flick {
-                    let k = (current_k - 1.).max(0.);
-                    if k >= 1. {
-                        override_snap = Some(Snap {
-                            view_pos: right_bound + k * step,
-                            col_idx: last_col_idx,
-                        });
-                    } else if target_view_pos >= right_bound - flick {
+                if target_view_pos < start_view_pos - flick {
+                    if target_view_pos >= right_bound - flick {
                         override_snap = Some(Snap {
                             view_pos: right_bound,
                             col_idx: last_col_idx,
@@ -3716,23 +3742,21 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                     }
                 } else {
                     override_snap = Some(Snap {
-                        view_pos: right_bound + current_k * step,
+                        view_pos: right_snap,
                         col_idx: last_col_idx,
                     });
                 }
             } else if start_view_pos <= left_bound + pixel && target_view_pos < left_bound - flick
             {
-                let k = ((left_bound - target_view_pos) / step).round().max(1.);
                 override_snap = Some(Snap {
-                    view_pos: left_bound - k * step,
+                    view_pos: left_snap,
                     col_idx: 0,
                 });
             } else if start_view_pos >= right_bound - pixel
                 && target_view_pos > right_bound + flick
             {
-                let k = ((target_view_pos - right_bound) / step).round().max(1.);
                 override_snap = Some(Snap {
-                    view_pos: right_bound + k * step,
+                    view_pos: right_snap,
                     col_idx: last_col_idx,
                 });
             }
@@ -3748,9 +3772,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                 && (current_view_pos < left_bound - pixel
                     || target_view_pos < left_bound - step * 0.35)
             {
-                let k = ((left_bound - target_view_pos) / step).round().max(1.);
                 snapping_points.push(Snap {
-                    view_pos: left_bound - k * step,
+                    view_pos: left_snap,
                     col_idx: 0,
                 });
             }
@@ -3758,9 +3781,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                 && (current_view_pos > right_bound + pixel
                     || target_view_pos > right_bound + step * 0.35)
             {
-                let k = ((target_view_pos - right_bound) / step).round().max(1.);
                 snapping_points.push(Snap {
-                    view_pos: right_bound + k * step,
+                    view_pos: right_snap,
                     col_idx: last_col_idx,
                 });
             }
@@ -4021,6 +4043,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
     pub fn refresh(&mut self, is_active: bool, is_focused: bool) {
+        let in_empty_space = self.is_in_empty_space();
         for (col_idx, col) in self.columns.iter_mut().enumerate() {
             let mut col_resize_data = None;
             if let Some(resize) = &self.interactive_resize {
@@ -4065,7 +4088,9 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                 win.set_active_in_column(active_in_column);
                 win.set_floating(false);
 
-                let mut active = is_active && self.active_column_idx == col_idx;
+                let mut active = is_active
+                    && self.active_column_idx == col_idx
+                    && !in_empty_space;
                 if self.options.deactivate_unfocused_windows {
                     active &= active_in_column && is_focused;
                 } else {
